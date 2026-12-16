@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import io
+import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
 
-WORKSPACE_ROOT = Path(__file__).resolve().parent.parent / "verilog_workspace"
+_DEFAULT_WS = Path(__file__).resolve().parent.parent / "verilog_workspace"
+WORKSPACE_ROOT = (
+    Path(tempfile.gettempdir()) / "verilog_workspace"
+    if os.getenv("VERCEL")
+    else _DEFAULT_WS
+)
 
 STARTER_TEMPLATES: dict[str, dict[str, str]] = {
     "counter_4bit": {
