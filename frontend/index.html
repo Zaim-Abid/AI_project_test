@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verilog Copilot</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2'%3E%3Crect x='6' y='6' width='12' height='12' rx='2'/%3E%3Cpath d='M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5'/%3E%3C/svg%3E" />
+
+  <!-- CodeMirror 5 for Verilog syntax highlighting, linting, active line, bracket match & folding -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar (44px) -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="toggleFilesBtn" class="btn btn-ghost btn-sm" title="Toggle Files Explorer">
+          <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5.5 2.5v11"/></svg>
+        </button>
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+          <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"></path>
+        </svg>
+        <span class="brand-name">Verilog Copilot</span>
+      </div>
+
+      <div class="topbar-center">
+        <label class="ctrl-group">
+          <span>Template</span>
+          <select id="templateSelect" title="Load a starter Verilog project">
+            <option value="">Load...</option>
+            <option value="counter_4bit">4-bit Counter</option>
+            <option value="shift_register">Shift Register</option>
+            <option value="traffic_fsm">Traffic Light FSM</option>
+            <option value="alu_4bit">4-bit ALU</option>
+            <option value="fifo_sync">Synchronous FIFO</option>
+            <option value="uart_tx">UART Transmitter</option>
+            <option value="full_adder">4-bit Adder</option>
+            <option value="mux_4to1">4-to-1 Mux</option>
+            <option value="d_ff">D Flip-Flop</option>
+          </select>
+        </label>
+
+        <span class="top-sep"></span>
+
+        <label class="ctrl-group">
+          <span>Testbench</span>
+          <select id="simTopSelect" title="Select testbench module"></select>
+        </label>
+        <button id="runSimBtn" class="btn btn-primary" title="Run simulation (Ctrl+Enter)">
+          <svg id="simPlayIcon" class="ui-icon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 3l9 5-9 5V3z"/></svg>
+          <span id="simSpinner" class="spinner hidden"></span>
+          <span id="simBtnText">Simulate</span>
+        </button>
+
+        <span class="top-sep"></span>
+
+        <label class="ctrl-group">
+          <span>Design</span>
+          <select id="elabTopSelect" title="Select RTL module to elaborate"></select>
+        </label>
+        <button id="runElabBtn" class="btn btn-secondary" title="Elaborate hardware block diagram">
+          <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3" width="4" height="4" rx="0.5"/><rect x="10.5" y="3" width="4" height="4" rx="0.5"/><rect x="6" y="9.5" width="4" height="4" rx="0.5"/><path d="M5.5 5h5M8 7v2.5"/></svg>
+          <span>Elaborate</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button id="exportZipBtn" class="btn btn-ghost btn-sm" title="Download project as ZIP">Export ZIP</button>
+        <button id="toggleCopilotBtn" class="btn btn-ghost btn-sm" title="Toggle Copilot panel">Copilot</button>
+        <button id="settingsBtn" class="btn btn-ghost btn-sm" title="IDE & Copilot settings">Settings</button>
+      </div>
+    </header>
+
+    <!-- Three-Pane Workbench -->
+    <main class="ide-main" id="ideMain">
+      <!-- Left Pane: Files & Modules (220px) -->
+      <aside class="sidebar-left" id="sidebarLeft">
+        <div class="panel-header">
+          <span class="panel-title">Files</span>
+          <div class="panel-actions">
+            <button id="newFileBtn" class="btn btn-ghost btn-xs" title="New Verilog file">+ File</button>
+            <button id="newFolderBtn" class="btn btn-ghost btn-xs" title="New folder">+ Dir</button>
+          </div>
+        </div>
+        <div id="fileTree" class="file-tree"></div>
+
+        <div class="panel-header subheader">
+          <span class="panel-title">Modules</span>
+        </div>
+        <div id="modulesList" class="modules-list"></div>
+      </aside>
+
+      <!-- Center Pane: Editor + Bottom Workbench -->
+      <section class="center-pane" id="centerPane">
+        <div class="editor-section" id="editorSection">
+          <div class="editor-tabs-bar">
+            <div id="editorTabs" class="editor-tabs"></div>
+            <div class="editor-actions">
+              <span id="saveStatus" class="save-status saved">Saved</span>
+              <button id="saveFileBtn" class="btn btn-ghost btn-xs" title="Save active file (Ctrl+S)">Save</button>
+              <button id="maxEditorBtn" class="btn btn-secondary btn-xs" title="Toggle full screen (Esc to exit)">Full screen</button>
+            </div>
+          </div>
+          <div id="cmHost" class="editor-container"></div>
+        </div>
+
+        <div id="centerSplitter" class="center-splitter" title="Drag to resize editor and workbench"></div>
+
+        <div class="workbench-section" id="workbenchSection">
+          <div class="workbench-tabs">
+            <button class="wb-tab active" data-tab="waveform">Waveform</button>
+            <button class="wb-tab" data-tab="schematic">Hardware diagram</button>
+            <button class="wb-tab" data-tab="console">Console</button>
+            <button class="wb-tab" data-tab="problems">Problems <span id="problemsBadge" class="problems-badge hidden">0</span></button>
+
+            <div class="wb-right-group">
+              <div class="wb-tab-tools" id="waveformTools">
+                <label class="ctrl-group">
+                  <span>Radix</span>
+                  <select id="radixSelect" title="Number radix">
+                    <option value="hex">Hex</option>
+                    <option value="dec">Dec</option>
+                    <option value="bin">Bin</option>
+                  </select>
+                </label>
+                <button id="waveZoomOut" class="btn btn-secondary btn-xs" title="Zoom out">−</button>
+                <button id="waveZoomIn" class="btn btn-secondary btn-xs" title="Zoom in">+</button>
+                <button id="waveZoomFit" class="btn btn-secondary btn-xs" title="Fit all">Fit</button>
+                <button id="exportVcdBtn" class="btn btn-ghost btn-xs" title="Download VCD waveform">VCD</button>
+                <button id="exportWavePngBtn" class="btn btn-ghost btn-xs" title="Download waveform PNG">PNG</button>
+              </div>
+
+              <div class="wb-tab-tools hidden" id="schematicTools">
+                <span id="elabStats" class="stats-pill"></span>
+                <button id="schemZoomOut" class="btn btn-secondary btn-xs" title="Zoom out">−</button>
+                <button id="schemZoomIn" class="btn btn-secondary btn-xs" title="Zoom in">+</button>
+                <button id="schemReset" class="btn btn-secondary btn-xs" title="Reset view">Reset</button>
+                <button id="exportSchemSvgBtn" class="btn btn-ghost btn-xs" title="Download SVG">SVG</button>
+                <button id="exportSchemPngBtn" class="btn btn-ghost btn-xs" title="Download PNG">PNG</button>
+              </div>
+
+              <div class="wb-tab-tools hidden" id="consoleTools">
+                <span id="simTiming" class="stats-pill"></span>
+                <button id="clearConsoleBtn" class="btn btn-ghost btn-xs" title="Clear console">Clear</button>
+              </div>
+
+              <button id="maxWorkbenchBtn" class="btn btn-secondary btn-xs" title="Toggle full screen (Esc to exit)">Full screen</button>
+            </div>
+          </div>
+
+          <div class="workbench-body">
+            <!-- Waveform -->
+            <div id="panel-waveform" class="wb-panel active">
+              <div id="waveformEmpty" class="empty-state-box">
+                <svg class="empty-icon" viewBox="0 0 48 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M2 18h8V6h10v12h10V6h10v12h6"/>
+                </svg>
+                <p>Run a simulation to see waveforms</p>
+                <button id="emptySimBtn" class="btn btn-primary btn-sm">Simulate</button>
+              </div>
+              <div id="waveformView" class="waveform-view hidden">
+                <div id="waveSignalsCol" class="wave-signals-col"></div>
+                <div id="waveCanvasWrap" class="wave-canvas-wrap">
+                  <svg id="waveSvg" class="wave-svg"></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hardware Diagram -->
+            <div id="panel-schematic" class="wb-panel">
+              <div id="schematicEmpty" class="empty-state-box">
+                <svg class="empty-icon" viewBox="0 0 36 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <rect x="2" y="4" width="8" height="6" rx="1"/>
+                  <rect x="2" y="14" width="8" height="6" rx="1"/>
+                  <rect x="16" y="7" width="10" height="10" rx="1"/>
+                  <path d="M10 7h6M10 17h6M26 12h8"/>
+                </svg>
+                <p>Click Elaborate to view the hardware diagram</p>
+                <button id="emptyElabBtn" class="btn btn-secondary btn-sm">Elaborate</button>
+              </div>
+              <div id="schematicWrap" class="schematic-wrap hidden">
+                <svg id="schematicSvg" class="schematic-svg"></svg>
+              </div>
+            </div>
+
+            <!-- Console -->
+            <div id="panel-console" class="wb-panel">
+              <div id="consoleOutput" class="console-output"></div>
+            </div>
+
+            <!-- Problems -->
+            <div id="panel-problems" class="wb-panel">
+              <div id="problemsList" class="problems-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane: Copilot (340px) -->
+      <aside class="sidebar-right" id="sidebarRight">
+        <div class="panel-header">
+          <span class="panel-title">Copilot</span>
+          <div class="panel-actions">
+            <span id="agentModelBadge" class="model-label">gemini-3.5-flash-lite</span>
+            <button id="clearChatBtn" class="btn btn-ghost btn-xs" title="Clear chat history">Clear</button>
+          </div>
+        </div>
+
+        <div id="agentFeed" class="agent-feed"></div>
+
+        <form id="agentForm" class="agent-input-box">
+          <div class="context-bar">
+            <span id="contextChip" class="context-chip">Context: none</span>
+          </div>
+          <textarea id="agentPrompt" rows="3" placeholder="Ask about your Verilog"></textarea>
+          <div class="agent-input-footer">
+            <span class="hint">Shift+Enter for newline</span>
+            <button id="agentSendBtn" type="submit" class="btn btn-primary btn-xs">Send</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+
+    <!-- Status Bar (24px) -->
+    <footer class="statusbar">
+      <div class="status-left">
+        <span id="statusFile">No file</span>
+        <span class="status-sep">|</span>
+        <span id="statusCursor">Ln 1, Col 1</span>
+      </div>
+      <div class="status-right">
+        <button id="statusProblemsBtn" class="status-btn" title="Open Problems panel">
+          <span id="statusErrors">0 errors</span>
+          <span class="status-sep">·</span>
+          <span id="statusWarnings">0 warnings</span>
+        </button>
+        <span class="status-sep">|</span>
+        <span class="status-sim-wrap">
+          <span id="statusDot" class="status-dot idle"></span>
+          <span id="statusSim">Idle</span>
+        </span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Editor Right-Click Context Menu -->
+  <div id="editorCtxMenu" class="ctx-menu hidden">
+    <button id="ctxAskCopilot" class="ctx-item">Ask Copilot about this</button>
+  </div>
+
+  <!-- Diff Preview Modal -->
+  <dialog id="diffDialog" class="modal-dialog">
+    <div class="modal-card modal-wide">
+      <h3>Preview Changes</h3>
+      <p id="diffTargetFile" class="muted"></p>
+      <pre id="diffPreview" class="diff-preview"></pre>
+      <div class="modal-actions">
+        <button type="button" id="cancelDiffBtn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="confirmDiffBtn" class="btn btn-primary">Apply</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings Modal -->
+  <dialog id="settingsDialog" class="modal-dialog">
+    <form method="dialog" class="modal-card">
+      <h3>Settings</h3>
+      <p class="muted">Configure editor preferences and Copilot API access.</p>
+      <label class="field">
+        <span>Gemini API key</span>
+        <input id="apiKeyInput" type="password" placeholder="AIza..." />
+        <small id="envKeyNote" class="muted"></small>
+      </label>
+      <label class="field">
+        <span>Copilot model</span>
+        <select id="modelSelect">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+          <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+          <option value="gemini-3.5-pro">gemini-3.5-pro</option>
+        </select>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Font size (px)</span>
+          <input id="fontSizeInput" type="number" min="11" max="20" value="14" />
+        </label>
+        <label class="field">
+          <span>Tab size</span>
+          <select id="tabSizeSelect">
+            <option value="2">2 spaces</option>
+            <option value="4" selected>4 spaces</option>
+          </select>
+        </label>
+      </div>
+      <label class="field-check">
+        <input id="autoSaveCheck" type="checkbox" />
+        <span>Auto-save after typing pause</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="closeSettingsBtn" class="btn btn-ghost">Cancel</button>
+        <button type="submit" id="saveSettingsBtn" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- CodeMirror 5 Scripts -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/verilog/verilog.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.js"></script>
+  <script src="/static/app.js?v=4"></script>
+</body>
+</html>
