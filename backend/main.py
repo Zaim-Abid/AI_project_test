@@ -70,7 +70,7 @@ class LintReq(BaseModel):
 class AgentReq(BaseModel):
     prompt: str
     api_key: str | None = None
-    model: str = "gemini-3.5-flash-lite"
+    model: str = "gemini-3.8-flash"
     history: list[dict[str, str]] = []
     active_file: str | None = None
     active_content: str | None = None

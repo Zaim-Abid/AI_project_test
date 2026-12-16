@@ -18,7 +18,7 @@ const state = {
   apiKey: localStorage.getItem("vp_api_key") || "",
   model: (() => {
     const saved = localStorage.getItem("vp_model");
-    if (!saved || saved.startsWith("gemini-2.5-")) return "gemini-3.5-flash-lite";
+    if (!saved || saved.startsWith("gemini-2.5-") || saved === "gemini-3.5-pro") return "gemini-3.8-flash";
     return saved;
   })(),
   fontSize: parseInt(localStorage.getItem("vp_font_size") || "14", 10),

@@ -47,7 +47,7 @@ def run_agent_stream(
     prompt: str,
     ws: WorkspaceManager,
     api_key: str | None = None,
-    model: str = "gemini-3.5-flash-lite",
+    model: str = "gemini-3.8-flash",
     history: list[dict[str, str]] | None = None,
     active_file: str | None = None,
     active_content: str | None = None,
@@ -165,7 +165,7 @@ def run_agent_stream(
     )
 
     fallback_models = [model] + [
-        m for m in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.5-pro", "gemini-2.0-flash")
+        m for m in ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")
         if m != model
     ]
 
