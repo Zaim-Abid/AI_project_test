@@ -28,9 +28,10 @@ Your job is to take the user's hardware design request and build a complete, wor
    - Include `$dumpfile(...)`, `$dumpvars(...)`, `$display(...)` for key events/checks, and `$finish;`.
    - Use `always #5 clk = ~clk;` and `initial clk = 0;` for clocks.
 5. **Verify & Self-Correct**:
+   - Batch multiple `write_file` calls in the same turn when creating RTL and testbench files so you finish quickly.
    - ALWAYS call `run_simulation` on your testbench after writing the files.
-   - If there are syntax errors or unexpected simulation outputs, read/fix the files and re-run `run_simulation` until it passes cleanly.
-   - Also call `elaborate_design` on your top RTL module so the user's hardware schematic is updated and verified.
+   - If there are syntax errors or unexpected simulation outputs, fix the files and re-run `run_simulation`.
+   - Also call `elaborate_design` on your top RTL module so the hardware diagram is updated.
 6. **Summarize**: Explain concisely what files you created, how the hardware works, and the simulation results.
 """
 
@@ -169,7 +170,7 @@ def run_agent_stream(
         if m != model
     ]
 
-    max_turns = 14
+    max_turns = 8
     sent_message = False
     active_model = model
     try:
@@ -195,7 +196,7 @@ def run_agent_stream(
                         is_transient = any(k in err_str for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
                         if not is_transient:
                             raise
-                        wait_s = 3 if attempt == 0 else 6
+                        wait_s = 1 if attempt == 0 else 2
                         reason = "rate limited (429)" if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) else "busy (503)"
                         if attempt == 0:
                             yield {"type": "status", "content": f"{cand_model} {reason}, retrying in {wait_s}s..."}

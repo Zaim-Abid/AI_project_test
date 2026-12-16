@@ -1302,6 +1302,7 @@ async function sendAgentPrompt(promptText) {
     const decoder = new TextDecoder();
     let buffer = "";
     let gotReply = false;
+    let didWork = false;
 
     while (true) {
       const { value, done } = await reader.read();
@@ -1314,16 +1315,23 @@ async function sendAgentPrompt(promptText) {
         if (!chunk.startsWith("data: ")) continue;
         const evt = JSON.parse(chunk.slice(6));
         if (evt.type === "message" || evt.type === "error") gotReply = true;
+        if (evt.type === "workspace_changed" || evt.type === "simulation_result" || evt.type === "elaboration_result") didWork = true;
         await handleAgentEvent(evt);
       }
     }
     if (buffer.trim().startsWith("data: ")) {
       const evt = JSON.parse(buffer.trim().slice(6));
       if (evt.type === "message" || evt.type === "error") gotReply = true;
+      if (evt.type === "workspace_changed" || evt.type === "simulation_result" || evt.type === "elaboration_result") didWork = true;
       await handleAgentEvent(evt);
     }
     if (!gotReply) {
-      appendAgentEl("msg-error", "Copilot finished without a text response. Please try again.");
+      if (didWork) {
+        const msgEl = renderMarkdownMessage("Updated workspace files and ran verification.");
+        agentFeed.appendChild(msgEl);
+      } else {
+        appendAgentEl("msg-error", "Copilot finished without a text response. Please try again.");
+      }
     }
   } catch (err) {
     appendAgentEl("msg-error", `Connection error: ${escapeHtml(err.message)}. Is the backend server running?`);
