@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import posixpath
@@ -548,12 +549,17 @@ class WorkspaceManager:
         self.use_cloud = bool(self.user_email and has_postgres())
         if self.use_cloud:
             ensure_pg_schema()
-            self._ensure_cloud_seeded()
         else:
-            self.root = (root or WORKSPACE_ROOT).resolve()
-            self.root.mkdir(parents=True, exist_ok=True)
-            if not any(self.root.iterdir()):
-                self.load_template("counter_4bit")
+            base = (root or WORKSPACE_ROOT).resolve()
+            if self.user_email:
+                ehash = hashlib.sha256(self.user_email.encode("utf-8")).hexdigest()[:16]
+                self.root = (base / "users" / ehash).resolve()
+                self.root.mkdir(parents=True, exist_ok=True)
+            else:
+                self.root = base
+                self.root.mkdir(parents=True, exist_ok=True)
+                if not any(self.root.iterdir()):
+                    self.load_template("counter_4bit")
 
     @staticmethod
     def _clean_rel(rel_path: str) -> str:

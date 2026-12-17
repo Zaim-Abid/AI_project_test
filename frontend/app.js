@@ -53,6 +53,7 @@ let pendingApplyCode = null;
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
+    cache: "no-store",
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
   });
