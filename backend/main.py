@@ -46,8 +46,11 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 @app.middleware("http")
 async def add_cache_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/static/") and "v=" in str(request.url.query):
+    path = request.url.path
+    if path.startswith("/static/") and "v=" in str(request.url.query):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
 

@@ -154,6 +154,41 @@ function clientCacheSet(suffix, val) {
   }
 }
 
+function resetWorkspaceUI() {
+  state.files = [];
+  state.collapsedDirs = new Set();
+  state.openTabs = [];
+  state.activePath = null;
+  state.modulesInfo = { all_modules: [], testbenches: [], design_modules: [], default_tb: null, default_design: null };
+  state.moduleLocations = {};
+  state.diagnostics = [];
+  state.simResult = null;
+  state.elabResult = null;
+  state.agentHistory = [];
+
+  renderTabs();
+  loadActiveTabToEditor();
+  renderFileTree();
+  renderModulesList();
+  populateTopSelectors();
+  renderProblemsPanel();
+
+  $("waveformEmpty").classList.remove("hidden");
+  $("waveformView").classList.add("hidden");
+  $("waveSvg").innerHTML = "";
+  $("waveSignalsCol").innerHTML = "";
+
+  $("schematicEmpty").classList.remove("hidden");
+  $("schematicWrap").classList.add("hidden");
+  $("schematicSvg").innerHTML = "";
+  $("elabStats").textContent = "";
+
+  clearConsole();
+  $("simTiming").textContent = "";
+  setSimState("Idle", "idle");
+  renderCopilotWelcome();
+}
+
 function setAuthUI(user) {
   const gate = $("authGate");
   const badge = $("userBadge");
@@ -206,10 +241,9 @@ function initAuth() {
         method: "POST",
         body: JSON.stringify(authMode === "login" ? { email, password } : { email, password, name }),
       });
+      resetWorkspaceUI();
       setAuthUI(data.user);
       $("authPassword").value = "";
-      state.openTabs = [];
-      state.activePath = null;
       await refreshWorkspace(true);
       await runLintNow();
     } catch (err) {
@@ -222,19 +256,13 @@ function initAuth() {
 
   $("logoutBtn").onclick = async () => {
     await api("/api/auth/logout", { method: "POST" });
+    resetWorkspaceUI();
     setAuthUI(null);
   };
 }
 
 async function init() {
   initAuth();
-  try {
-    const me = await api("/api/auth/me");
-    setAuthUI(me.authenticated ? me.user : null);
-  } catch {
-    setAuthUI(null);
-  }
-
   initCodeMirror();
   $("agentModelBadge").textContent = state.model;
   $("modelSelect").value = state.model;
@@ -244,14 +272,25 @@ async function init() {
 
   renderCopilotWelcome();
 
+  let isAuthed = false;
+  try {
+    const me = await api("/api/auth/me");
+    isAuthed = Boolean(me.authenticated && me.user);
+    setAuthUI(isAuthed ? me.user : null);
+  } catch {
+    setAuthUI(null);
+  }
+
   try {
     await api("/api/status");
   } catch (e) {
     appendConsoleLine(`Backend status error: ${e.message}`, "err");
   }
 
-  await refreshWorkspace(true);
-  await runLintNow();
+  if (isAuthed) {
+    await refreshWorkspace(true);
+    await runLintNow();
+  }
 }
 
 async function refreshWorkspace(openFirst = false) {
