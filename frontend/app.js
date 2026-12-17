@@ -1,6 +1,7 @@
 /* Verilog Copilot IDE Frontend */
 
 const state = {
+  userEmail: null,
   files: [],
   collapsedDirs: new Set(),
   openTabs: [], // [{ path, content, dirty }]
@@ -132,17 +133,40 @@ function getCmAnnotations() {
 
 let authMode = "login"; // "login" | "register"
 
+function _clientCacheKey(suffix) {
+  return `vp_${suffix}_${state.userEmail || "anon"}`;
+}
+
+function clientCacheGet(suffix) {
+  try {
+    const raw = localStorage.getItem(_clientCacheKey(suffix));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clientCacheSet(suffix, val) {
+  try {
+    localStorage.setItem(_clientCacheKey(suffix), JSON.stringify(val));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function setAuthUI(user) {
   const gate = $("authGate");
   const badge = $("userBadge");
   const logoutBtn = $("logoutBtn");
   if (user) {
+    state.userEmail = user.email;
     gate.classList.add("hidden");
     badge.textContent = user.email;
     badge.classList.remove("hidden");
     logoutBtn.classList.remove("hidden");
     if (cm) cm.refresh();
   } else {
+    state.userEmail = null;
     gate.classList.remove("hidden");
     badge.classList.add("hidden");
     logoutBtn.classList.add("hidden");
@@ -184,6 +208,10 @@ function initAuth() {
       });
       setAuthUI(data.user);
       $("authPassword").value = "";
+      state.openTabs = [];
+      state.activePath = null;
+      await refreshWorkspace(true);
+      await runLintNow();
     } catch (err) {
       errEl.textContent = err.message;
       errEl.classList.remove("hidden");
@@ -227,9 +255,18 @@ async function init() {
 }
 
 async function refreshWorkspace(openFirst = false) {
+  const cachedTree = clientCacheGet("tree");
+  if (cachedTree && !state.files.length) {
+    state.files = cachedTree.tree || [];
+    state.modulesInfo = cachedTree.modules_info || state.modulesInfo;
+    renderFileTree();
+    populateTopSelectors();
+  }
+
   const data = await api("/api/workspace/tree");
   state.files = data.tree || [];
   state.modulesInfo = data.modules_info || state.modulesInfo;
+  clientCacheSet("tree", { tree: state.files, modules_info: state.modulesInfo });
   renderFileTree();
   populateTopSelectors();
 

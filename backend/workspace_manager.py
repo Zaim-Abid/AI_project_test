@@ -4,11 +4,24 @@ from __future__ import annotations
 
 import io
 import os
+import posixpath
 import shutil
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from typing import Any
+
+from backend.storage import (
+    blob_delete_urls,
+    blob_upload_file,
+    cache_delete,
+    cache_get,
+    cache_set,
+    ensure_pg_schema,
+    get_pg_conn,
+    has_postgres,
+)
 
 _DEFAULT_WS = Path(__file__).resolve().parent.parent / "verilog_workspace"
 WORKSPACE_ROOT = (
@@ -526,18 +539,55 @@ endmodule
 
 
 class WorkspaceManager:
-    """Manages Verilog project files safely inside WORKSPACE_ROOT."""
+    """Manages Verilog project files per user account (Neon Postgres + Vercel Blob + Redis)
+    with local filesystem fallback when no user or database is configured.
+    """
 
-    def __init__(self, root: Path | None = None) -> None:
-        self.root = (root or WORKSPACE_ROOT).resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
-        if not any(self.root.iterdir()):
+    def __init__(self, root: Path | None = None, user_email: str | None = None) -> None:
+        self.user_email = user_email.strip().lower() if user_email else None
+        self.use_cloud = bool(self.user_email and has_postgres())
+        if self.use_cloud:
+            ensure_pg_schema()
+            self._ensure_cloud_seeded()
+        else:
+            self.root = (root or WORKSPACE_ROOT).resolve()
+            self.root.mkdir(parents=True, exist_ok=True)
+            if not any(self.root.iterdir()):
+                self.load_template("counter_4bit")
+
+    @staticmethod
+    def _clean_rel(rel_path: str) -> str:
+        cleaned = posixpath.normpath(rel_path.strip().lstrip("/\\").replace("\\", "/"))
+        if not cleaned or cleaned in (".", "..") or cleaned.startswith("../"):
+            raise ValueError(f"Invalid path: {rel_path}")
+        return cleaned
+
+    def _ws_cache_key(self) -> str:
+        return f"vp:ws:{self.user_email}"
+
+    def _cloud_get_map(self) -> dict[str, str]:
+        cached = cache_get(self._ws_cache_key())
+        if isinstance(cached, dict):
+            return cached
+        files: dict[str, str] = {}
+        with get_pg_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT path, content FROM user_files WHERE user_email = %s ORDER BY path",
+                    (self.user_email,),
+                )
+                for path, content in cur.fetchall():
+                    files[path] = content
+        cache_set(self._ws_cache_key(), files, ttl_seconds=300)
+        return files
+
+    def _ensure_cloud_seeded(self) -> None:
+        files = self._cloud_get_map()
+        if not files:
             self.load_template("counter_4bit")
 
     def _safe_path(self, rel_path: str) -> Path:
-        cleaned = rel_path.strip().lstrip("/\\").replace("\\", "/")
-        if not cleaned:
-            raise ValueError("Path cannot be empty")
+        cleaned = self._clean_rel(rel_path)
         target = (self.root / cleaned).resolve()
         if target != self.root and self.root not in target.parents:
             raise ValueError(f"Access denied outside workspace: {rel_path}")
@@ -545,7 +595,28 @@ class WorkspaceManager:
 
     def list_tree(self) -> list[dict[str, Any]]:
         """Return a flat + hierarchical representation of files and folders."""
-        items: list[dict[str, Any]] = []
+        if self.use_cloud:
+            files = self._cloud_get_map()
+            dirs: set[str] = set()
+            items: list[dict[str, Any]] = []
+            for path in files:
+                parts = path.split("/")
+                for i in range(1, len(parts)):
+                    dirs.add("/".join(parts[:i]))
+            for d in sorted(dirs, key=str.lower):
+                items.append({"path": d, "name": d.split("/")[-1], "type": "dir", "size": 0})
+            for path in sorted(files.keys(), key=str.lower):
+                if path.endswith("/.keep"):
+                    continue
+                items.append({
+                    "path": path,
+                    "name": path.split("/")[-1],
+                    "type": "file",
+                    "size": len(files[path].encode("utf-8")),
+                })
+            return items
+
+        items = []
         for path in sorted(self.root.rglob("*"), key=lambda p: (not p.is_dir(), p.as_posix().lower())):
             rel = path.relative_to(self.root).as_posix()
             items.append({
@@ -557,6 +628,8 @@ class WorkspaceManager:
         return items
 
     def list_files(self) -> list[str]:
+        if self.use_cloud:
+            return [p for p in sorted(self._cloud_get_map().keys()) if not p.endswith("/.keep")]
         return [
             p.relative_to(self.root).as_posix()
             for p in sorted(self.root.rglob("*"))
@@ -564,23 +637,64 @@ class WorkspaceManager:
         ]
 
     def read_file(self, rel_path: str) -> str:
+        if self.use_cloud:
+            cleaned = self._clean_rel(rel_path)
+            files = self._cloud_get_map()
+            if cleaned not in files:
+                raise FileNotFoundError(f"File not found: {rel_path}")
+            return files[cleaned]
         target = self._safe_path(rel_path)
         if not target.is_file():
             raise FileNotFoundError(f"File not found: {rel_path}")
         return target.read_text(encoding="utf-8")
 
     def write_file(self, rel_path: str, content: str) -> str:
+        if self.use_cloud:
+            cleaned = self._clean_rel(rel_path)
+            blob_url = blob_upload_file(self.user_email, cleaned, content) if not cleaned.endswith("/.keep") else ""
+            now = int(time.time())
+            size = len(content.encode("utf-8"))
+            with get_pg_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO user_files (user_email, path, content, blob_url, size, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (user_email, path) DO UPDATE
+                        SET content = EXCLUDED.content,
+                            blob_url = CASE WHEN EXCLUDED.blob_url <> '' THEN EXCLUDED.blob_url ELSE user_files.blob_url END,
+                            size = EXCLUDED.size,
+                            updated_at = EXCLUDED.updated_at
+                        """,
+                        (self.user_email, cleaned, content, blob_url, size, now),
+                    )
+                conn.commit()
+            cache_delete(self._ws_cache_key())
+            return cleaned
+
         target = self._safe_path(rel_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return target.relative_to(self.root).as_posix()
 
     def create_folder(self, rel_path: str) -> str:
+        if self.use_cloud:
+            cleaned = self._clean_rel(rel_path)
+            self.write_file(f"{cleaned}/.keep", "")
+            return cleaned
         target = self._safe_path(rel_path)
         target.mkdir(parents=True, exist_ok=True)
         return target.relative_to(self.root).as_posix()
 
     def rename_path(self, old_path: str, new_path: str) -> str:
+        if self.use_cloud:
+            old_c = self._clean_rel(old_path)
+            new_c = self._clean_rel(new_path)
+            content = self.read_file(old_c)
+            self.write_file(new_c, content)
+            self.delete_path(old_c)
+            return new_c
+
         src = self._safe_path(old_path)
         dst = self._safe_path(new_path)
         if not src.exists():
@@ -590,6 +704,18 @@ class WorkspaceManager:
         return dst.relative_to(self.root).as_posix()
 
     def duplicate_path(self, src_path: str) -> str:
+        if self.use_cloud:
+            cleaned = self._clean_rel(src_path)
+            content = self.read_file(cleaned)
+            p = Path(cleaned)
+            files = self._cloud_get_map()
+            idx = 1
+            while True:
+                cand = (p.parent / f"{p.stem}_copy{idx}{p.suffix}").as_posix().lstrip("./")
+                if cand not in files:
+                    return self.write_file(cand, content)
+                idx += 1
+
         src = self._safe_path(src_path)
         if not src.is_file():
             raise FileNotFoundError(f"File not found: {src_path}")
@@ -604,6 +730,27 @@ class WorkspaceManager:
             idx += 1
 
     def delete_path(self, rel_path: str) -> None:
+        if self.use_cloud:
+            cleaned = self._clean_rel(rel_path)
+            with get_pg_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT path, blob_url FROM user_files WHERE user_email = %s AND (path = %s OR path LIKE %s)",
+                        (self.user_email, cleaned, f"{cleaned}/%"),
+                    )
+                    rows = cur.fetchall()
+                    if not rows:
+                        raise FileNotFoundError(f"Path not found: {rel_path}")
+                    urls = [r[1] for r in rows if r[1]]
+                    cur.execute(
+                        "DELETE FROM user_files WHERE user_email = %s AND (path = %s OR path LIKE %s)",
+                        (self.user_email, cleaned, f"{cleaned}/%"),
+                    )
+                conn.commit()
+            blob_delete_urls(urls)
+            cache_delete(self._ws_cache_key())
+            return
+
         target = self._safe_path(rel_path)
         if not target.exists():
             raise FileNotFoundError(f"Path not found: {rel_path}")
@@ -615,12 +762,28 @@ class WorkspaceManager:
     def export_zip_bytes(self) -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for p in sorted(self.root.rglob("*")):
-                if p.is_file():
-                    zf.write(p, p.relative_to(self.root).as_posix())
+            if self.use_cloud:
+                for path, content in sorted(self._cloud_get_map().items()):
+                    if not path.endswith("/.keep"):
+                        zf.writestr(path, content)
+            else:
+                for p in sorted(self.root.rglob("*")):
+                    if p.is_file():
+                        zf.write(p, p.relative_to(self.root).as_posix())
         return buf.getvalue()
 
     def clear_workspace(self) -> None:
+        if self.use_cloud:
+            with get_pg_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT blob_url FROM user_files WHERE user_email = %s", (self.user_email,))
+                    urls = [r[0] for r in cur.fetchall() if r[0]]
+                    cur.execute("DELETE FROM user_files WHERE user_email = %s", (self.user_email,))
+                conn.commit()
+            blob_delete_urls(urls)
+            cache_delete(self._ws_cache_key())
+            return
+
         for child in list(self.root.iterdir()):
             if child.is_dir():
                 shutil.rmtree(child)
