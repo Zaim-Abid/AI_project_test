@@ -18,7 +18,7 @@ const state = {
   agentHistory: [],
   model: (() => {
     const saved = localStorage.getItem("vp_model");
-    if (!saved || saved.startsWith("gemini-2.5-") || saved === "gemini-3.5-pro") return "gemini-3.8-flash";
+    if (!saved || saved.startsWith("gemini-2.5-") || saved === "gemini-3.5-pro" || saved === "gemini-3.8-flash") return "gemini-3.5-flash-lite";
     return saved;
   })(),
   fontSize: parseInt(localStorage.getItem("vp_font_size") || "14", 10),
@@ -1404,6 +1404,11 @@ async function sendAgentPrompt(promptText) {
         active_content: cm ? cm.getValue() : null,
       }),
     });
+
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => res.statusText);
+      throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 160)}`);
+    }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

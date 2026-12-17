@@ -47,7 +47,7 @@ def _read_all_verilog(ws: WorkspaceManager) -> dict[str, str]:
 def run_agent_stream(
     prompt: str,
     ws: WorkspaceManager,
-    model: str = "gemini-3.8-flash",
+    model: str = "gemini-3.5-flash-lite",
     history: list[dict[str, str]] | None = None,
     active_file: str | None = None,
     active_content: str | None = None,
@@ -62,7 +62,10 @@ def run_agent_stream(
         yield {"type": "done"}
         return
 
-    client = genai.Client(api_key=resolved_key)
+    client = genai.Client(
+        api_key=resolved_key,
+        http_options=types.HttpOptions(timeout=25_000),
+    )
 
     # Define tool functions for Gemini
     def list_files() -> dict[str, Any]:
@@ -165,19 +168,24 @@ def run_agent_stream(
     )
 
     fallback_models = [model] + [
-        m for m in ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite")
+        m for m in ("gemini-3.5-flash-lite", "gemini-3.8-flash")
         if m != model
     ]
 
-    max_turns = 8
+    max_turns = 5
+    wall_start = time.monotonic()
     sent_message = False
     active_model = model
     try:
         for _ in range(max_turns):
+            if time.monotonic() - wall_start > 45.0:
+                break
             response = None
             last_exc: Exception | None = None
             for cand_model in fallback_models:
                 for attempt in range(2):
+                    if time.monotonic() - wall_start > 45.0:
+                        break
                     try:
                         response = client.models.generate_content(
                             model=cand_model,
@@ -191,21 +199,21 @@ def run_agent_stream(
                         last_exc = exc
                         err_str = str(exc)
                         if "404" in err_str or "NOT_FOUND" in err_str:
-                            break  # Try next fallback model immediately
-                        is_transient = any(k in err_str for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"))
+                            break
+                        is_transient = any(k in err_str for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "timeout", "timed out"))
                         if not is_transient:
                             raise
-                        wait_s = 1 if attempt == 0 else 2
-                        reason = "rate limited (429)" if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) else "busy (503)"
                         if attempt == 0:
-                            yield {"type": "status", "content": f"{cand_model} {reason}, retrying in {wait_s}s..."}
-                            time.sleep(wait_s)
+                            yield {"type": "status", "content": f"{cand_model} busy, retrying..."}
+                            time.sleep(1)
                         else:
-                            yield {"type": "status", "content": f"{cand_model} still {reason}, trying fallback model..."}
+                            yield {"type": "status", "content": f"{cand_model} busy, trying fallback..."}
                 if response is not None:
                     break
-            if response is None and last_exc is not None:
-                raise last_exc
+            if response is None:
+                if last_exc is not None:
+                    raise last_exc
+                break
 
             candidate = response.candidates[0] if response.candidates else None
             if not candidate or not candidate.content:

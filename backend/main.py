@@ -123,7 +123,7 @@ class LoginReq(BaseModel):
 
 class AgentReq(BaseModel):
     prompt: str
-    model: str = "gemini-3.8-flash"
+    model: str = "gemini-3.5-flash-lite"
     history: list[dict[str, str]] = []
     active_file: str | None = None
     active_content: str | None = None

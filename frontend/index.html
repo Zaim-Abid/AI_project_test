@@ -207,7 +207,7 @@
         <div class="panel-header">
           <span class="panel-title">Copilot</span>
           <div class="panel-actions">
-            <span id="agentModelBadge" class="model-label">gemini-3.8-flash</span>
+            <span id="agentModelBadge" class="model-label">gemini-3.5-flash-lite</span>
             <button id="clearChatBtn" class="btn btn-ghost btn-xs" title="Clear chat history">Clear</button>
           </div>
         </div>
@@ -308,10 +308,10 @@
       <label class="field">
         <span>Copilot model</span>
         <select id="modelSelect">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
           <option value="gemini-3.8-flash">gemini-3.8-flash</option>
           <option value="gemini-3.7-flash">gemini-3.7-flash</option>
           <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
         </select>
       </label>
       <div class="field-row">
@@ -348,6 +348,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.js"></script>
-  <script src="/static/app.js?v=9"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>
