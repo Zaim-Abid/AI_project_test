@@ -15,7 +15,6 @@ const state = {
   radix: "hex",
   schemTransform: { x: 20, y: 20, scale: 1 },
   agentHistory: [],
-  apiKey: localStorage.getItem("vp_api_key") || "",
   model: (() => {
     const saved = localStorage.getItem("vp_model");
     if (!saved || saved.startsWith("gemini-2.5-") || saved === "gemini-3.5-pro") return "gemini-3.8-flash";
@@ -211,7 +210,6 @@ async function init() {
   initCodeMirror();
   $("agentModelBadge").textContent = state.model;
   $("modelSelect").value = state.model;
-  $("apiKeyInput").value = state.apiKey;
   $("fontSizeInput").value = state.fontSize;
   $("tabSizeSelect").value = String(state.tabSize);
   $("autoSaveCheck").checked = state.autoSave;
@@ -219,10 +217,7 @@ async function init() {
   renderCopilotWelcome();
 
   try {
-    const status = await api("/api/status");
-    if (status.has_env_api_key) {
-      $("envKeyNote").textContent = "Server .env API key detected (optional to override here).";
-    }
+    await api("/api/status");
   } catch (e) {
     appendConsoleLine(`Backend status error: ${e.message}`, "err");
   }
@@ -1366,7 +1361,6 @@ async function sendAgentPrompt(promptText) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt: text,
-        api_key: state.apiKey || null,
         model: state.model,
         history: state.agentHistory.slice(0, -1),
         active_file: state.activePath,
@@ -1470,13 +1464,11 @@ $("settingsBtn").onclick = () => settingsDialog.showModal();
 $("closeSettingsBtn").onclick = () => settingsDialog.close();
 $("saveSettingsBtn").onclick = (e) => {
   e.preventDefault();
-  state.apiKey = $("apiKeyInput").value.trim();
   state.model = $("modelSelect").value;
   state.fontSize = Math.max(11, Math.min(20, parseInt($("fontSizeInput").value || "14", 10)));
   state.tabSize = parseInt($("tabSizeSelect").value || "4", 10);
   state.autoSave = $("autoSaveCheck").checked;
 
-  localStorage.setItem("vp_api_key", state.apiKey);
   localStorage.setItem("vp_model", state.model);
   localStorage.setItem("vp_font_size", String(state.fontSize));
   localStorage.setItem("vp_tab_size", String(state.tabSize));

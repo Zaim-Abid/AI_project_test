@@ -47,18 +47,17 @@ def _read_all_verilog(ws: WorkspaceManager) -> dict[str, str]:
 def run_agent_stream(
     prompt: str,
     ws: WorkspaceManager,
-    api_key: str | None = None,
     model: str = "gemini-3.8-flash",
     history: list[dict[str, str]] | None = None,
     active_file: str | None = None,
     active_content: str | None = None,
 ) -> Generator[dict[str, Any], None, None]:
     """Run the Verilog AI agent and yield structured SSE event dicts."""
-    resolved_key = (api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    resolved_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not resolved_key:
         yield {
             "type": "error",
-            "message": "No Gemini API key configured. Click the Key/Settings icon in the AI Agent panel to enter your GEMINI_API_KEY (or set it in .env).",
+            "message": "GEMINI_API_KEY is not configured on the server.",
         }
         yield {"type": "done"}
         return

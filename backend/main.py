@@ -88,7 +88,6 @@ class LoginReq(BaseModel):
 
 class AgentReq(BaseModel):
     prompt: str
-    api_key: str | None = None
     model: str = "gemini-3.8-flash"
     history: list[dict[str, str]] = []
     active_file: str | None = None
@@ -278,7 +277,6 @@ def agent_stream(req: AgentReq) -> StreamingResponse:
         for evt in run_agent_stream(
             prompt=req.prompt,
             ws=ws,
-            api_key=req.api_key,
             model=req.model,
             history=req.history,
             active_file=req.active_file,
@@ -295,4 +293,7 @@ if FRONTEND_DIR.exists():
 
 @app.get("/")
 def serve_index() -> FileResponse:
-    return FileResponse(str(FRONTEND_DIR / "index.html"))
+    return FileResponse(
+        str(FRONTEND_DIR / "index.html"),
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <div class="app-shell">
@@ -250,7 +250,7 @@
   </div>
 
   <!-- Email Sign In / Sign Up Gate -->
-  <div id="authGate" class="auth-gate hidden">
+  <div id="authGate" class="auth-gate">
     <div class="auth-card">
       <div class="auth-brand">
         <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -304,12 +304,7 @@
   <dialog id="settingsDialog" class="modal-dialog">
     <form method="dialog" class="modal-card">
       <h3>Settings</h3>
-      <p class="muted">Configure editor preferences and Copilot API access.</p>
-      <label class="field">
-        <span>Gemini API key</span>
-        <input id="apiKeyInput" type="password" placeholder="AIza..." />
-        <small id="envKeyNote" class="muted"></small>
-      </label>
+      <p class="muted">Configure editor preferences and Copilot model.</p>
       <label class="field">
         <span>Copilot model</span>
         <select id="modelSelect">
@@ -353,6 +348,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.js"></script>
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>
