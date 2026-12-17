@@ -131,7 +131,83 @@ function getCmAnnotations() {
     });
 }
 
+let authMode = "login"; // "login" | "register"
+
+function setAuthUI(user) {
+  const gate = $("authGate");
+  const badge = $("userBadge");
+  const logoutBtn = $("logoutBtn");
+  if (user) {
+    gate.classList.add("hidden");
+    badge.textContent = user.email;
+    badge.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
+    if (cm) cm.refresh();
+  } else {
+    gate.classList.remove("hidden");
+    badge.classList.add("hidden");
+    logoutBtn.classList.add("hidden");
+  }
+}
+
+function initAuth() {
+  const tabLogin = $("authTabLogin");
+  const tabReg = $("authTabRegister");
+  const nameField = $("authNameField");
+  const submitBtn = $("authSubmitBtn");
+  const errEl = $("authError");
+
+  function setMode(mode) {
+    authMode = mode;
+    tabLogin.classList.toggle("active", mode === "login");
+    tabReg.classList.toggle("active", mode === "register");
+    nameField.classList.toggle("hidden", mode === "login");
+    submitBtn.textContent = mode === "login" ? "Sign in" : "Create account";
+    errEl.classList.add("hidden");
+  }
+
+  tabLogin.onclick = () => setMode("login");
+  tabReg.onclick = () => setMode("register");
+
+  $("authForm").onsubmit = async (e) => {
+    e.preventDefault();
+    errEl.classList.add("hidden");
+    submitBtn.disabled = true;
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    const name = $("authName").value.trim();
+
+    try {
+      const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const data = await api(endpoint, {
+        method: "POST",
+        body: JSON.stringify(authMode === "login" ? { email, password } : { email, password, name }),
+      });
+      setAuthUI(data.user);
+      $("authPassword").value = "";
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove("hidden");
+    } finally {
+      submitBtn.disabled = false;
+    }
+  };
+
+  $("logoutBtn").onclick = async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    setAuthUI(null);
+  };
+}
+
 async function init() {
+  initAuth();
+  try {
+    const me = await api("/api/auth/me");
+    setAuthUI(me.authenticated ? me.user : null);
+  } catch {
+    setAuthUI(null);
+  }
+
   initCodeMirror();
   $("agentModelBadge").textContent = state.model;
   $("modelSelect").value = state.model;

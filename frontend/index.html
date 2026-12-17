@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -69,6 +69,8 @@
       </div>
 
       <div class="topbar-right">
+        <span id="userBadge" class="user-badge hidden"></span>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm hidden" title="Sign out">Sign out</button>
         <button id="exportZipBtn" class="btn btn-ghost btn-sm" title="Download project as ZIP">Export ZIP</button>
         <button id="toggleCopilotBtn" class="btn btn-ghost btn-sm" title="Toggle Copilot panel">Copilot</button>
         <button id="settingsBtn" class="btn btn-ghost btn-sm" title="IDE & Copilot settings">Settings</button>
@@ -247,6 +249,39 @@
     </footer>
   </div>
 
+  <!-- Email Sign In / Sign Up Gate -->
+  <div id="authGate" class="auth-gate hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+          <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"></path>
+        </svg>
+        <span>Verilog Copilot</span>
+      </div>
+      <div class="auth-tabs">
+        <button type="button" id="authTabLogin" class="auth-tab active">Sign in</button>
+        <button type="button" id="authTabRegister" class="auth-tab">Create account</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <label id="authNameField" class="field hidden">
+          <span>Name</span>
+          <input id="authName" type="text" placeholder="Your name" autocomplete="name" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="authEmail" type="email" required placeholder="you@example.com" autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="authPassword" type="password" required minlength="6" placeholder="At least 6 characters" autocomplete="current-password" />
+        </label>
+        <div id="authError" class="auth-error hidden"></div>
+        <button id="authSubmitBtn" type="submit" class="btn btn-primary auth-submit">Sign in</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Editor Right-Click Context Menu -->
   <div id="editorCtxMenu" class="ctx-menu hidden">
     <button id="ctxAskCopilot" class="ctx-item">Ask Copilot about this</button>
@@ -318,6 +353,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/brace-fold.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/lint/lint.min.js"></script>
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

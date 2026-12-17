@@ -8,12 +8,20 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import Cookie, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.agent import run_agent_stream
+from backend.auth import (
+    SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
+    authenticate_user,
+    create_session_token,
+    register_user,
+    verify_session_token,
+)
 from backend.verilog_engine import (
     detect_top_modules,
     elaborate_project,
@@ -67,6 +75,17 @@ class LintReq(BaseModel):
     unsaved: dict[str, str] = {}
 
 
+class RegisterReq(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+class LoginReq(BaseModel):
+    email: str
+    password: str
+
+
 class AgentReq(BaseModel):
     prompt: str
     api_key: str | None = None
@@ -82,6 +101,57 @@ def _get_verilog_files() -> dict[str, str]:
         if rel.endswith((".v", ".sv")):
             out[rel] = ws.read_file(rel)
     return out
+
+
+@app.get("/api/auth/me")
+def auth_me(vp_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = verify_session_token(vp_session)
+    return {"authenticated": user is not None, "user": user}
+
+
+@app.post("/api/auth/register")
+def auth_register(req: RegisterReq) -> JSONResponse:
+    try:
+        user = register_user(req.email, req.password, req.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    token = create_session_token(user["email"], user["name"])
+    resp = JSONResponse({"authenticated": True, "user": user})
+    resp.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_TTL_SECONDS,
+        path="/",
+    )
+    return resp
+
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginReq) -> JSONResponse:
+    try:
+        user = authenticate_user(req.email, req.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc))
+    token = create_session_token(user["email"], user["name"])
+    resp = JSONResponse({"authenticated": True, "user": user})
+    resp.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_TTL_SECONDS,
+        path="/",
+    )
+    return resp
+
+
+@app.post("/api/auth/logout")
+def auth_logout() -> JSONResponse:
+    resp = JSONResponse({"authenticated": False, "user": None})
+    resp.delete_cookie(key=SESSION_COOKIE, path="/")
+    return resp
 
 
 @app.get("/api/status")
