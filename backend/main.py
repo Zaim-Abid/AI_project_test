@@ -129,14 +129,6 @@ class AgentReq(BaseModel):
     active_content: str | None = None
 
 
-def _get_verilog_files() -> dict[str, str]:
-    out: dict[str, str] = {}
-    for rel in ws.list_files():
-        if rel.endswith((".v", ".sv")):
-            out[rel] = ws.read_file(rel)
-    return out
-
-
 @app.get("/api/auth/me")
 def auth_me(vp_session: str | None = Cookie(default=None)) -> dict[str, Any]:
     user = verify_session_token(vp_session)
